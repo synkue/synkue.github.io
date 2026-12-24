@@ -1,45 +1,24 @@
-# 图片资源说明 · Synkue Studio
+# 图片资源说明 · 星鹊软件 Synkue
 
-本目录用于存放网站所需的图片资源。当前为减少首次打开体积，案例缩略图、品牌氛围图等均使用纯 CSS 渐变占位生成，无需额外图片。
+本目录存放网站所需的品牌与视觉资源。
 
 ## 文件清单
 
-| 文件 | 用途 | 推荐尺寸 |
+| 文件 | 用途 | 尺寸 / 说明 |
 | --- | --- | --- |
-| `favicon.svg` | 浏览器标签页图标（已包含） | 任意 SVG |
-| `og-cover.png` *(可选)* | 社交分享封面图 | 1200×630 |
-| `case-1.jpg ~ case-6.jpg` *(可选)* | 项目案例缩略图（替换渐变占位） | 800×500 |
-| `studio.jpg` *(可选)* | 关于板块工作室氛围图 | 1200×800 |
+| `hero-visual.webp` / `.jpg` | 首屏 Hero 科技主视觉（光羽灵鹊与星辰） | 1024×964，webp 优先、jpg 回退 |
+| `og-cover.jpg` | 社交分享封面（OG / Twitter Card） | 1200×630 |
+| `synkue-logo.png` | 品牌完整 Logo 原图（渐变蓝飞鹊 + 星辰 + 环绕轨道） | 1254×1254，透明底 |
+| `synkue-mark.png` | 品牌飞鹊图形标识（导航 / 页脚 / 电子名片 / OG 封面） | 640×514，透明底，由 `synkue-logo.png` 裁切主体飞鹊 |
+| `synkue-logo-transparent.png` | 完整品牌 Logo 横版组合（结构化数据 / 对外物料） | 529×154，透明底 |
+| `synkue-com.png` | 官网二维码（电子名片正面） | 706×710 |
+| `wx.jpg` | 微信二维码（联系区 / 电子名片） | 814×814 |
+| `favicon.ico` | 浏览器标签页图标（飞鹊主体方形裁切，16/32/48/64 多尺寸） | 透明底 ICO |
+| `apple-touch-icon.png` | iOS 桌面图标（深空蓝底 + 飞鹊标识） | 180×180 |
 
-## 如何替换案例缩略图
+## 替换建议
 
-在 `index.html` 中找到 `<!-- 6. 项目案例作品集 -->` 区段，将类似下面这种渐变占位：
-
-```html
-<div class="case-thumb" style="background:linear-gradient(135deg,#1d4373 0%, #409EFF 100%);">
-  <span class="case-thumb-text">Project · Web</span>
-</div>
-```
-
-替换为真实图片：
-
-```html
-<div class="case-thumb" style="background-image:url('assets/images/case-1.jpg'); background-size:cover; background-position:center;">
-</div>
-```
-
-并删除其中的 `<span class="case-thumb-text">...</span>`（如不再需要文字标签）。
-
-## 如何替换 favicon
-
-直接覆盖 `favicon.svg` 文件，或将 PNG 图标命名为 `favicon.png` 后修改 `index.html` 中的：
-
-```html
-<link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg" />
-```
-
-## 推荐免费图源
-
-- 设计图标：[Heroicons](https://heroicons.com) · [Lucide](https://lucide.dev)
-- 配图素材：[Unsplash](https://unsplash.com) · [Pexels](https://pexels.com)
-- AI 生成：通义万相、即梦、Midjourney
+- **Hero 主视觉**：替换 `hero-visual.webp` 与 `hero-visual.jpg`，保持深色背景可无缝融入首屏；OG 封面 `og-cover.jpg` 建议同步更新。
+- **微信二维码**：直接覆盖 `wx.jpg`，页面与电子名片会同步生效。
+- **品牌 Logo**：原图为 `synkue-logo.png`（1254×1254，透明底）；网页各处的图形标识为 `synkue-mark.png`（640×514 透明底飞鹊图形），`synkue-logo-transparent.png` 为横版组合（529×154，JSON-LD `logo` 需同步宽高）。图标的 `width` / `height` 属性需与文件尺寸保持一致。替换时同步更新 `favicon.ico` 与 `apple-touch-icon.png`。
+- **Favicon**：覆盖 `favicon.ico` 与 `apple-touch-icon.png` 即可。
