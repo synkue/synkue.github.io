@@ -67,6 +67,54 @@
   }
 
   /* -------------------------------------------------------------------
+   * 2.1 站内锚点平滑跳转（移动菜单关闭后仍准确落位）
+   * ----------------------------------------------------------------- */
+  var navInner = $('.navbar-inner');
+
+  function navOffset() {
+    var pad = parseFloat(window.getComputedStyle(docEl).scrollPaddingTop);
+    if (!isNaN(pad) && pad > 0) return pad;
+    return (navInner ? navInner.getBoundingClientRect().height : 72) + 16;
+  }
+
+  function scrollToTarget(target, instant) {
+    if (!target) return;
+    var top = 0;
+    if (target.id !== 'home') {
+      top = Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY - navOffset()));
+    }
+    if (instant || reducedMotion) {
+      var prev = docEl.style.scrollBehavior;
+      docEl.style.scrollBehavior = 'auto';
+      window.scrollTo(0, top);
+      docEl.style.scrollBehavior = prev;
+    } else {
+      window.scrollTo({ top: top, behavior: 'smooth' });
+    }
+  }
+
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var link = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+    if (!link) return;
+    var hash = link.getAttribute('href');
+    if (!hash || hash.length < 2) return;
+    var target = document.getElementById(hash.slice(1));
+    if (!target) return;
+    e.preventDefault();
+    if (typeof setMenu === 'function') setMenu(false);
+    scrollToTarget(target, false);
+    try { if (window.history && history.pushState) history.pushState(null, '', hash); } catch (err) { /* ignore */ }
+  });
+
+  if (location.hash) {
+    window.addEventListener('load', function () {
+      var target = document.getElementById(location.hash.slice(1));
+      if (target) scrollToTarget(target, true);
+    });
+  }
+
+  /* -------------------------------------------------------------------
    * 3. 主题切换（持久化）
    * ----------------------------------------------------------------- */
   var themeToggle = $('#theme-toggle');
@@ -168,13 +216,15 @@
 
     var init = function () {
       nodes = [];
+      var tones = [BASE, BASE, BASE, 'rgba(124, 92, 255, ', 'rgba(34, 211, 238, '];
       for (var i = 0; i < NODE_COUNT; i++) {
         nodes.push({
           x: Math.random() * w,
           y: Math.random() * h,
           vx: (Math.random() - 0.5) * 0.18,
           vy: (Math.random() - 0.5) * 0.18,
-          r: Math.random() * 1.2 + 0.6
+          r: Math.random() * 1.2 + 0.6,
+          tone: tones[i % tones.length]
         });
       }
     };
@@ -199,7 +249,7 @@
         p.x += p.vx; p.y += p.vy;
         if (p.x < 0 || p.x > w) p.vx *= -1;
         if (p.y < 0 || p.y > h) p.vy *= -1;
-        ctx.fillStyle = BASE + '0.4)';
+        ctx.fillStyle = p.tone + '0.55)';
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
       }
       rafId = requestAnimationFrame(tick);
@@ -221,16 +271,307 @@
   }
 
   /* -------------------------------------------------------------------
-   * 8. FAQ 单开手风琴
+   * 8. FAQ 手风琴（单开 + 高度平滑展开 / 收起）
    * ----------------------------------------------------------------- */
   var faqItems = $$('.faq-item');
-  faqItems.forEach(function (item) {
-    item.addEventListener('toggle', function () {
-      if (item.open) {
-        faqItems.forEach(function (other) { if (other !== item) other.open = false; });
+  if (faqItems.length) {
+    var FAQ_MS_OPEN = 380;
+    var FAQ_MS_CLOSE = 280;
+    var FAQ_EASE_OPEN = 'cubic-bezier(.22, 1, .36, 1)';
+    var FAQ_EASE_CLOSE = 'cubic-bezier(.4, 0, .2, 1)';
+    var canAnimateFaq = !reducedMotion && typeof Element.prototype.animate === 'function';
+
+    var cancelFaqAnim = function (answer) {
+      if (answer && answer._faqAnim) {
+        var anim = answer._faqAnim;
+        answer._faqAnim = null;
+        anim.onfinish = null;
+        anim.oncancel = null;
+        anim.cancel();
+      }
+    };
+
+    var openFaq = function (item) {
+      var answer = $('.faq-answer', item);
+      item._faqOpen = true;
+      if (!answer) { item.open = true; return; }
+      if (!canAnimateFaq) {
+        cancelFaqAnim(answer);
+        item.open = true;
+        return;
+      }
+      var from = 0;
+      if (item.open) from = answer.getBoundingClientRect().height;
+      cancelFaqAnim(answer);
+      item.open = true;
+      var target = answer.scrollHeight;
+      if (from >= target - 1) return;
+      var anim = answer.animate(
+        [
+          { height: from + 'px', opacity: from > 0 ? 0.5 : 0 },
+          { height: target + 'px', opacity: 1 }
+        ],
+        { duration: FAQ_MS_OPEN, easing: FAQ_EASE_OPEN }
+      );
+      answer._faqAnim = anim;
+      anim.onfinish = function () { if (answer._faqAnim === anim) answer._faqAnim = null; };
+    };
+
+    var closeFaq = function (item) {
+      var answer = $('.faq-answer', item);
+      item._faqOpen = false;
+      if (!answer) { item.open = false; return; }
+      if (!canAnimateFaq) {
+        cancelFaqAnim(answer);
+        item.open = false;
+        return;
+      }
+      var from = item.open ? answer.getBoundingClientRect().height : 0;
+      cancelFaqAnim(answer);
+      if (!item.open || from <= 0) {
+        item.open = false;
+        return;
+      }
+      var anim = answer.animate(
+        [{ height: from + 'px', opacity: 1 }, { height: '0px', opacity: 0 }],
+        { duration: FAQ_MS_CLOSE, easing: FAQ_EASE_CLOSE }
+      );
+      answer._faqAnim = anim;
+      anim.onfinish = function () {
+        if (answer._faqAnim === anim) answer._faqAnim = null;
+        if (!item._faqOpen) item.open = false;
+      };
+    };
+
+    faqItems.forEach(function (item) {
+      item._faqOpen = item.open;
+      var summary = $('summary', item);
+      if (!summary) return;
+      summary.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (item._faqOpen) {
+          closeFaq(item);
+          return;
+        }
+        faqItems.forEach(function (other) {
+          if (other !== item && other._faqOpen) closeFaq(other);
+        });
+        openFaq(item);
+      });
+    });
+  }
+
+  /* -------------------------------------------------------------------
+   * 8.1 磁吸按钮（仅精确指针 + 允许动效时启用）
+   * ----------------------------------------------------------------- */
+  var magneticEls = $$('[data-magnetic]');
+  var finePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  if (magneticEls.length && !reducedMotion && finePointer) {
+    var MAG_STRENGTH = 0.22;
+    var MAG_MAX = 7;
+    magneticEls.forEach(function (el) {
+      var resetMag = function () {
+        el.style.setProperty('--mag-x', '0px');
+        el.style.setProperty('--mag-y', '0px');
+      };
+      el.addEventListener('pointermove', function (e) {
+        if (e.pointerType && e.pointerType !== 'mouse') return;
+        var rect = el.getBoundingClientRect();
+        var dx = e.clientX - (rect.left + rect.width / 2);
+        var dy = e.clientY - (rect.top + rect.height / 2);
+        var mx = Math.max(-MAG_MAX, Math.min(MAG_MAX, dx * MAG_STRENGTH));
+        var my = Math.max(-MAG_MAX, Math.min(MAG_MAX, dy * MAG_STRENGTH));
+        el.style.setProperty('--mag-x', mx.toFixed(2) + 'px');
+        el.style.setProperty('--mag-y', my.toFixed(2) + 'px');
+      });
+      el.addEventListener('pointerleave', resetMag);
+      el.addEventListener('pointercancel', resetMag);
+      el.addEventListener('blur', resetMag);
+      el.addEventListener('click', resetMag);
+    });
+  }
+
+  /* -------------------------------------------------------------------
+   * 8.2 点击涟漪反馈
+   * ----------------------------------------------------------------- */
+  if (!reducedMotion) {
+    var RIPPLE_SELECTOR = '.btn, .nav-cta, .icon-btn, .mobile-link, .info-tile, .faq-item summary';
+    document.addEventListener('pointerdown', function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      var host = e.target && e.target.closest ? e.target.closest(RIPPLE_SELECTOR) : null;
+      if (!host || host.disabled) return;
+      var rect = host.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      var x = e.clientX - rect.left;
+      var y = e.clientY - rect.top;
+      var size = Math.max(rect.width, rect.height) * 2.1;
+      var ripple = document.createElement('span');
+      ripple.className = 'ripple';
+      ripple.setAttribute('aria-hidden', 'true');
+      ripple.style.width = ripple.style.height = size + 'px';
+      ripple.style.left = (x - size / 2) + 'px';
+      ripple.style.top = (y - size / 2) + 'px';
+      host.appendChild(ripple);
+      var cleanup = function () {
+        if (ripple.parentNode) ripple.parentNode.removeChild(ripple);
+      };
+      ripple.addEventListener('animationend', cleanup);
+      setTimeout(cleanup, 800);
+    });
+  }
+
+  /* -------------------------------------------------------------------
+   * 8.3 鼠标星芒跟随 + 点击星芒迸发
+   * ----------------------------------------------------------------- */
+  if (!reducedMotion) {
+    var SVG_NS = 'http://www.w3.org/2000/svg';
+    var STAR_PALETTE = ['var(--brand)', 'var(--violet)', 'var(--cyan)', 'var(--amber)', 'var(--rose)'];
+    var canAnimateStars = typeof Element.prototype.animate === 'function';
+    var rand = function (min, max) { return min + Math.random() * (max - min); };
+    var pickStarColor = function () { return STAR_PALETTE[Math.floor(Math.random() * STAR_PALETTE.length)]; };
+
+    var starLayer = document.createElement('div');
+    starLayer.className = 'star-cursor-layer';
+    starLayer.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(starLayer);
+
+    var makeStar = function (className, shape, x, y, size, color) {
+      var svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('class', className);
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.style.left = x + 'px';
+      svg.style.top = y + 'px';
+      svg.style.width = size + 'px';
+      svg.style.height = size + 'px';
+      svg.style.marginLeft = (-size / 2) + 'px';
+      svg.style.marginTop = (-size / 2) + 'px';
+      if (color) svg.style.color = color;
+      var use = document.createElementNS(SVG_NS, 'use');
+      use.setAttribute('href', shape);
+      svg.appendChild(use);
+      return svg;
+    };
+
+    /* 点击星芒迸发 */
+    document.addEventListener('pointerdown', function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (!canAnimateStars) return;
+      var x = e.clientX;
+      var y = e.clientY;
+      var count = e.pointerType === 'touch' ? 5 : 7;
+
+      var ring = makeStar('star-burst-ring', '#spark-star-line', x, y, 30, 'var(--brand)');
+      starLayer.appendChild(ring);
+      ring.animate([
+        { transform: 'scale(.35) rotate(-20deg)', opacity: .7 },
+        { transform: 'scale(1.7) rotate(35deg)', opacity: 0 }
+      ], { duration: 520, easing: 'cubic-bezier(.22,.61,.36,1)' }).onfinish = function () { ring.remove(); };
+
+      for (var i = 0; i < count; i++) {
+        var angle = (Math.PI * 2 * i) / count + rand(-.28, .28);
+        var dist = rand(26, 58);
+        var size = rand(8, 16);
+        var shape = i % 3 === 0 ? '#spark-star-line' : '#spark-star';
+        let star = makeStar('star-burst', shape, x, y, size, pickStarColor());
+        starLayer.appendChild(star);
+        var dx = (Math.cos(angle) * dist).toFixed(1);
+        var dy = (Math.sin(angle) * dist).toFixed(1);
+        star.animate([
+          { transform: 'translate(0,0) scale(.3) rotate(0deg)', opacity: 0 },
+          { offset: .25, opacity: 1 },
+          { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + rand(.55, 1.05).toFixed(2) + ') rotate(' + rand(-140, 140).toFixed(0) + 'deg)', opacity: 0 }
+        ], { duration: rand(520, 780), easing: 'cubic-bezier(.16,.74,.3,1)' }).onfinish = function () { star.remove(); };
       }
     });
-  });
+
+    /* 光标跟随星芒（仅精确指针） */
+    if (finePointer) {
+      var cursorStar = makeStar('cursor-star', '#spark-star', 0, 0, 18, 'var(--brand)');
+      starLayer.appendChild(cursorStar);
+
+      var curX = -100, curY = -100, tgtX = -100, tgtY = -100;
+      var starVisible = false, rafId = null, lastT = 0, rot = 0, pressUntil = 0;
+      var lastTrailT = 0, lastTrailX = 0, lastTrailY = 0;
+
+      var starFrame = function (now) {
+        var dt = Math.min(40, now - lastT) || 16;
+        lastT = now;
+        curX += (tgtX - curX) * 0.22;
+        curY += (tgtY - curY) * 0.22;
+        rot = (rot + dt * 0.045) % 360;
+        var scale = (now < pressUntil ? 1.35 : 1) * (1 + Math.sin(now / 520) * 0.07);
+        cursorStar.style.transform =
+          'translate3d(' + curX.toFixed(2) + 'px,' + curY.toFixed(2) + 'px,0) rotate(' +
+          rot.toFixed(1) + 'deg) scale(' + scale.toFixed(3) + ')';
+        if (starVisible) {
+          rafId = window.requestAnimationFrame(starFrame);
+        } else {
+          rafId = null;
+        }
+      };
+
+      var showCursorStar = function (x, y) {
+        tgtX = x;
+        tgtY = y;
+        if (starVisible) return;
+        starVisible = true;
+        curX = x;
+        curY = y;
+        lastTrailX = x;
+        lastTrailY = y;
+        lastT = performance.now();
+        cursorStar.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+        cursorStar.classList.add('is-visible');
+        if (!rafId) rafId = window.requestAnimationFrame(starFrame);
+      };
+
+      var hideCursorStar = function () {
+        starVisible = false;
+        cursorStar.classList.remove('is-visible');
+      };
+
+      window.addEventListener('pointermove', function (e) {
+        if (e.pointerType === 'touch') return;
+        showCursorStar(e.clientX, e.clientY);
+
+        /* 移动时的星芒拖尾 */
+        var now = performance.now();
+        var moved = Math.hypot(tgtX - lastTrailX, tgtY - lastTrailY);
+        if (canAnimateStars && moved > 18 && now - lastTrailT > 46) {
+          var trail = makeStar(
+            'star-trail',
+            Math.random() < 0.35 ? '#spark-star-line' : '#spark-star',
+            tgtX + rand(-9, 9),
+            tgtY + rand(-9, 9),
+            rand(5, 11),
+            pickStarColor()
+          );
+          starLayer.appendChild(trail);
+          trail.animate([
+            { transform: 'translate(0,0) scale(.9) rotate(0deg)', opacity: .85 },
+            {
+              transform: 'translate(' + rand(-14, 14).toFixed(1) + 'px,' + rand(6, 22).toFixed(1) + 'px) scale(.15) rotate(' +
+                rand(-120, 120).toFixed(0) + 'deg)',
+              opacity: 0
+            }
+          ], { duration: rand(480, 760), easing: 'ease-out' }).onfinish = function () { trail.remove(); };
+          lastTrailT = now;
+          lastTrailX = tgtX;
+          lastTrailY = tgtY;
+        }
+      }, { passive: true });
+
+      window.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'touch') return;
+        pressUntil = performance.now() + 200;
+        showCursorStar(e.clientX, e.clientY);
+      }, { passive: true });
+
+      document.documentElement.addEventListener('pointerleave', hideCursorStar);
+      window.addEventListener('blur', hideCursorStar);
+    }
+  }
 
   /* -------------------------------------------------------------------
    * 9. 联系表单（前端校验 → 唤起邮件客户端）

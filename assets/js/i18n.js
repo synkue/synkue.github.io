@@ -28,7 +28,6 @@
     'nav.stack': 'Tech Stack',
     'nav.faq': 'FAQ',
     'nav.contact': 'Contact',
-    'nav.lang': '中文',
     'nav.langAria': 'Switch to Chinese',
     'nav.themeAria': 'Toggle dark / light theme',
     'nav.themeTitle': 'Switch theme',
@@ -49,7 +48,10 @@
     'hero.stat2': 'Years of Experience',
     'hero.stat3': 'Milestone Acceptance',
     'hero.stat4': 'Business-Hour Response',
-    'hero.markAlt': 'SYNKUE brand key visual: a luminous magpie rising toward the stars',
+    'hero.tag1Html': '<b>SYNERGY</b>',
+    'hero.tag2Html': '<b>CONNECTION</b>',
+    'hero.tag3Html': '<b>INNOVATION</b>',
+    'hero.markAlt': 'SYNKUE brand mark: a blue magpie with orbiting rings and Synergy, Connection and Innovation tags',
 
     /* ---------- About ---------- */
     'about.label': 'About SYNKUE · Our Philosophy',
@@ -393,6 +395,9 @@
     });
   }
 
+  var initialized = false;
+  var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   function setLang(lang) {
     current = lang === 'en' ? 'en' : 'zh';
     var isEn = current === 'en';
@@ -402,6 +407,11 @@
     applyAttrs(isEn);
     try { localStorage.setItem('synkue-lang', current); } catch (e) { /* ignore */ }
     document.dispatchEvent(new CustomEvent('synkue:langchange', { detail: { lang: current } }));
+    if (initialized && toggleBtn && !reducedMotion) {
+      toggleBtn.classList.remove('is-pulsing');
+      void toggleBtn.offsetWidth;
+      toggleBtn.classList.add('is-pulsing');
+    }
   }
 
   function t(key, fallback) {
@@ -420,9 +430,11 @@
   var toggleBtn = document.getElementById('lang-toggle');
   if (toggleBtn) {
     toggleBtn.addEventListener('click', function () { window.SYNKUE_I18N.toggle(); });
+    toggleBtn.addEventListener('animationend', function (e) { if (e.target === toggleBtn) toggleBtn.classList.remove('is-pulsing'); });
   }
 
   var saved = null;
   try { saved = localStorage.getItem('synkue-lang'); } catch (e) { /* ignore */ }
   setLang(saved === 'en' ? 'en' : 'zh');
+  initialized = true;
 })();
